@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>D-TRACKER S3 DASH</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;700&display=swap');
+
+        :root {
+            --primary: #00ff88; 
+            --bg: #030303;
+            --box-bg: #0a0a0a;
+            --border: #1a1a1a;
+            --text-muted: #666;
+            --danger: #ff3131;
+            --beam: #0066ff;
+        }
+
+        body { 
+            margin: 0; background: var(--bg); color: white; 
+            font-family: 'Rajdhani', sans-serif; 
+            display: flex; justify-content: center; align-items: center; 
+            height: 100vh; overflow: hidden;
+        }
+        
+        .dashboard { 
+            width: 100vw; height: 100vh; position: relative; 
+            background: var(--box-bg); padding: 20px; box-sizing: border-box; 
+        }
+
+        /* Bluetooth Icon */
+        #ble-icon { 
+            position: absolute; top: 20px; left: 20px; 
+            font-size: 30px; cursor: pointer; color: #222; 
+            transition: 0.3s; z-index: 100;
+        }
+        #ble-icon.connected { color: var(--primary); text-shadow: 0 0 15px var(--primary); }
+
+        /* Speedo Display */
+        .center-ui { 
+            position: absolute; top: 50%; left: 50%; 
+            transform: translate(-50%, -50%); text-align: center; 
+        }
+        .speed-val { font-size: 180px; font-weight: 800; font-family: 'Orbitron'; line-height: 0.8; }
+        .unit { font-size: 20px; color: var(--text-muted); letter-spacing: 5px; }
+
+        /* RPM Bar (Top) */
+        .rpm-container {
+            position: absolute; top: 0; left: 0; width: 100%; height: 15px;
+            background: #111;
+        }
+        #rpm-bar {
+            width: 0%; height: 100%; background: var(--primary);
+            transition: 0.1s linear; box-shadow: 0 0 15px var(--primary);
+        }
+
+        /* Bottom Stats */
+        .bottom-bar { 
+            position: absolute; bottom: 40px; width: 90%; left: 5%; 
+            display: flex; justify-content: space-between; 
+        }
+        .stat { text-align: center; }
+        .val { font-size: 35px; font-weight: bold; display: block; }
+        .lbl { font-size: 14px; color: var(--text-muted); text-transform: uppercase; }
+
+        /* Signals */
+        .sig { position: absolute; top: 40%; font-size: 60px; color: #111; }
+        #sig-l { left: 50px; }
+        #sig-r { right: 50px; }
+        .active { color: var(--primary); text-shadow: 0 0 20px var(--primary); }
+    </style>
+</head>
+<body>
+
+<div class="dashboard">
+    <div id="ble-icon">ᛒ</div>
+    <div class="rpm-container"><div id="rpm-bar"></div></div>
+
+    <div id="sig-l" class="sig">⬅</div>
+    <div id="sig-r" class="sig">➡</div>
+
+    <div class="center-ui">
+        <div class="speed-val" id="speed">0</div>
+        <div class="unit">KM/H</div>
+    </div>
+
+    <div class="bottom-bar">
+        <div class="stat"><span class="lbl">Temp</span><span id="temp" class="val">--°</span></div>
+        <div class="stat"><span class="lbl">Volt</span><span id="volt" class="val">--.-</span></div>
+        <div class="stat"><span class="lbl">Odo</span><span id="odo" class="val">0</span></div>
+    </div>
+</div>
+
+<script>
+    const bleIcon = document.getElementById('ble-icon');
+    const serviceUuid = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const charUuid = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    bleIcon.addEventListener('click', async () => {
+        try {
+            const device = await navigator.bluetooth.requestDevice({
+                filters: [{ name: 'D-Tracker_Smart_Dash' }],
+                optionalServices: [serviceUuid]
+            });
+            const server = await device.gatt.connect();
+            const service = await server.getPrimaryService(serviceUuid);
+            const characteristic = await service.getCharacteristic(charUuid);
+            
+            await characteristic.startNotifications();
+            bleIcon.classList.add('connected');
+
+            characteristic.addEventListener('characteristicvaluechanged', (event) => {
+                const value = new TextDecoder().decode(event.target.value);
+                const d = value.split(','); 
+                // Format: RPM, Speed, Temp, Volt, ODO, Neutral, Beam, Stand, Left, Right
+
+                document.getElementById('speed').innerText = Math.round(d[1]);
+                document.getElementById('temp').innerText = Math.round(d[2]) + "°";
+                document.getElementById('volt').innerText = parseFloat(d[3]).toFixed(1);
+                document.getElementById('odo').innerText = Math.round(d[4]);
+
+                // RPM Bar
+                let rpmPct = (parseInt(d[0]) / 12000) * 100;
+                document.getElementById('rpm-bar').style.width = rpmPct + "%";
+
+                // Signals
+                document.getElementById('sig-l').className = d[8] == "1" ? "sig active" : "sig";
+                document.getElementById('sig-r').className = d[9] == "1" ? "sig active" : "sig";
+            });
+        } catch (e) {
+            console.log(e);
+            alert("Connection Failed!");
+        }
+    });
+</script>
+
+</body>
+</html>
